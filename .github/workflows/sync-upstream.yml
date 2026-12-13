@@ -1,0 +1,59 @@
+# Sync this fork with upstream (DuarteSantos8/openNutrition).
+# Place at .github/workflows/sync-upstream.yml in mitchcamza/openNutrition.
+#
+# Why a PAT and not the built-in GITHUB_TOKEN: GitHub refuses to let
+# GITHUB_TOKEN push changes to .github/workflows/* files, and upstream
+# edits those. A sync that dies the first time upstream touches CI is
+# worse than no sync. Create a fine-grained PAT scoped to ONLY this repo
+# with Contents: read/write + Workflows: read/write, save it as the
+# Actions secret UPSTREAM_SYNC_TOKEN. See guide §6.
+#
+# Merge (not reset --hard): your own commits on main — the compose
+# override and this workflow — survive every sync.
+
+name: Sync upstream
+
+on:
+  schedule:
+    # Daily 07:17 UTC (~midnight Pacific). Odd minute avoids the
+    # top-of-hour Actions rush. Scheduled workflows are disabled by
+    # default in forks — enable Actions in the fork once (guide §6).
+    - cron: "17 7 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN }}
+
+      - name: Merge upstream/main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/DuarteSantos8/openNutrition.git
+          git fetch upstream main
+          before=$(git rev-parse HEAD)
+          # Fails loudly on conflict instead of guessing. A conflict means
+          # upstream touched a file you also changed — resolve it by hand
+          # once (guide §6) and the daily sync resumes.
+          git merge --no-edit upstream/main
+          after=$(git rev-parse HEAD)
+          if [ "$before" = "$after" ]; then
+            echo "Already up to date with upstream."
+          else
+            echo "Synced: $before -> $after"
+            git push origin main
+          fi
