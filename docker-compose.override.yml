@@ -1,0 +1,24 @@
+services:
+  app:
+    image: ghcr.io/duartesantos8/opennutrition:latest
+    pull_policy: always
+    build: !reset null
+    ports: !override
+      # Host-side only, for local health checks / debugging over SSH.
+      # Bound to localhost: the Cloudflare Tunnel is the only way in.
+      # No GCP firewall rule needed, and none should be added.
+      - "127.0.0.1:3001:3000"
+
+  tools:
+    image: ghcr.io/duartesantos8/opennutrition-tools:latest
+    pull_policy: always
+    build: !reset null
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: opennutrition-cloudflared
+    restart: unless-stopped
+    # Token comes from .env on the VM — never paste the real token in this file.
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARE_TUNNEL_TOKEN}
+    depends_on:
+      - app
